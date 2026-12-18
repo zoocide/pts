@@ -22,8 +22,14 @@ use base qw(Plugins::Base);
 sub on_prepare { die "help must not prepare tasks"; }
 
 sub help_message {
-  my ($class, $task) = @_;
+  my ($class, $task, %options) = @_;
   return pack('H*', 'cff0e8e2e5f2') if $task->get_var('', 'legacy', 0);
+  return $options{inline}
+    ? "Summary supplied by plugin\r\nNot part of short help"
+    : "Full explanation\nSecond paragraph"
+    if $task->get_var('', 'custom_short', 0);
+  return "\r\n \r\n  Legacy summary  \r\nSecond paragraph"
+    if $task->get_var('', 'multiline', 0);
   return 'Привет из справки';
 }
 
@@ -82,4 +88,25 @@ is($warnings, '', 'help:all causes no warnings');
 ($status, $text, $warnings) = run_help('help', './test.set');
 is($status, 0, 'plain help also accepts a set');
 unlike($text, qr/\Q@{[pack('H*', 'cff0e8e2e5f2')]}\E/, 'plain help still prints only the first description');
+# Plugins may choose whether to supply a dedicated short description.
+write_file(catfile($dir, 'short-help.conf'), "plugin = HelpEncodingFixture\ncustom_short = 1\n");
+write_file(catfile($dir, 'multiline-help.conf'), "plugin = HelpEncodingFixture\nmultiline = 1\n");
+write_file($nested, "./multiline-help.conf\n./unicode-help.conf\n./legacy-help.conf\n");
+write_file($set, "./short-help.conf\n./nested.set\n");
+
+($status, $text, $warnings) = run_help('help:all,inline', './test.set');
+is($status, 0, 'help:all,inline exits successfully');
+is($text,
+  "./short-help:  # Summary supplied by plugin\n"
+  . "./multiline-help:  # Legacy summary\n"
+  . "./unicode-help:  # " . encode_utf8("\x{41f}\x{440}\x{438}\x{432}\x{435}\x{442} \x{438}\x{437} \x{441}\x{43f}\x{440}\x{430}\x{432}\x{43a}\x{438}") . "\n"
+  . "./legacy-help:  # " . pack('H*', 'cff0e8e2e5f2') . "\n",
+  'inline mode sends the flag to plugins and keeps only one nonempty line per task');
+is($warnings, '', 'inline help causes no warnings');
+
+($status, $text, $warnings) = run_help('help:inline', 'short-help');
+is($text, "short-help:  # Summary supplied by plugin\n", 'inline can show a single task');
+($status, $text, $warnings) = run_help('help', 'short-help');
+is($text, "Full explanation\nSecond paragraph\n", 'normal help keeps the complete description');
+
 done_testing;

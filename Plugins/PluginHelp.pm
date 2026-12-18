@@ -19,6 +19,7 @@ sub help_message
   return "The task $ci$name$ce shows information about the first following task and interrupts execution."
     ."\nUse command ${cc}pts help a_task$ce to see the description of ${ci}a_task$ce task."
     ."\nUse command ${cc}pts help:all ./test.set$ce to see descriptions of all tasks in the set without running them."
+    ."\nUse command ${cc}pts help:all,inline ./test.set$ce to show one line per task."
     ."\nUse command ${cc}pts --help$ce to see the help message about ${ci}pts$ce itself."
     ."\nUse command ${cc}pts help:doc$ce to see the HTML documentation.";
 }
@@ -60,21 +61,22 @@ sub on_prepare
 
   my $i = $$pind + 1; #< next task index;
   my $next_task = $_[0][$i];
+  my $inline = $self_task->get_var('', 'inline', 0);
   if (defined($next_task) && $self_task->get_var('', 'all', 0)) {
     # Список уже развёрнут PTS, в том числе вложенные наборы.
     # Читаем справку напрямую, не подготавливая и не запуская задачи.
     my $all_tasks = $_[0];
     for my $index ($i .. $#$all_tasks) {
       my $task = $all_tasks->[$index];
-      print format_help_output($cc.$task->id.$ce.":"), "\n";
-      $class->print_help_message($task);
+      print format_help_output($cc.$task->id.$ce.":"), "\n" unless $inline;
+      $class->print_help_message($task, $inline);
     }
   }
   elsif (defined $next_task) {
-    $class->print_help_message($next_task);
+    $class->print_help_message($next_task, $inline);
   }
   else {
-    $class->print_help_message($self_task);
+    $class->print_help_message($self_task, $inline);
   }
 
   ## erase task list ##
@@ -86,16 +88,30 @@ sub on_prepare
 sub print_help_message
 {
   my $class = shift;
-  my $task = shift;
+  my ($task, $inline) = @_;
   my $msg;
   if ($task->plugin_can('help_message')) {
-    try { $msg = $task->plugin_class->help_message($task) }
+    # Обычный вызов не меняется: новый параметр нужен только для короткой справки.
+    my @options = $inline ? (inline => 1) : ();
+    try { $msg = $task->plugin_class->help_message($task, @options) }
     catch { $msg = $@ };
   }
   else {
     $msg = "The task '$cc".($task->id)."$ce' does not have a description.";
     $msg .= "\n${ccom}config = ".$task->filename.$ce;
     $msg .= "\n${ccom}plugin = $ci".$task->plugin."$ce$ccom [".package_filename($task->plugin_class)."]$ce";
+  }
+  if ($inline) {
+    # Старые плагины могут вернуть полную справку: оставляем первую непустую строку.
+    my ($summary) = grep { /\S/ } split /\r\n|\n|\r/, $msg // '';
+    $summary //= 'No short description.';
+    $summary =~ s/^\h+|\h+$//g;
+
+    # Форматируем заголовок и текст отдельно: старые плагины могут вернуть готовые байты.
+    # Сбрасываем цвет даже тогда, когда закрывающий маркер был на отброшенной строке.
+    print format_help_output($cc.$task->id.$ce.":  ".$ccom."# ".$ce),
+          format_help_output($summary), $ce, "\n";
+    return;
   }
   print format_help_output($msg), "\n";
 }
