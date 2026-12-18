@@ -8,7 +8,7 @@ use File::Spec::Functions qw(catfile);
 use PtsColorScheme;
 use Encode qw(encode find_encoding);
 
-my ($ci, $cc, $ce, $ccom) = (clr_italic, clr_code, clr_end, clr_comment);
+my ($ci, $cc, $ce, $ccom, $cdbg) = (clr_italic, clr_code, clr_end, clr_comment, clr_dbg);
 
 sub help_message
 {
@@ -16,12 +16,13 @@ sub help_message
   my $task = shift;
   return $task->get_var('', 'help_message') if $task->has_var('', 'help_message');
   my $name = $task->id->short_id;
-  return "The task $ci$name$ce shows information about the first following task and interrupts execution."
-    ."\nUse command ${cc}pts help a_task$ce to see the description of ${ci}a_task$ce task."
-    ."\nUse command ${cc}pts help:all ./test.set$ce to see descriptions of all tasks in the set without running them."
-    ."\nUse command ${cc}pts help:all,inline ./test.set$ce to show one line per task."
-    ."\nUse command ${cc}pts --help$ce to see the help message about ${ci}pts$ce itself."
-    ."\nUse command ${cc}pts help:doc$ce to see the HTML documentation.";
+  return "The task $ci$name$ce displays task descriptions without executing the tasks."
+    ."\n${cc}pts help a_task$ce shows the full description of one task."
+    ."\n${cc}pts help:all ./test.set$ce shows full descriptions in task-set order, including built-in control tasks."
+    ."\n${cc}pts help:all,inline ./test.set$ce shows one line per task, with indented groups and bare control markers."
+    ."\n${cc}pts help:inline a_task$ce shows a single summary, even for a built-in task."
+    ."\n${cc}pts --help$ce shows command-line options."
+    ."\n${cc}pts help:doc$ce opens the HTML documentation.";
 }
 
 # Plugins::PluginHelp->on_prepare($task, $cur_ind, \@all_tasks, \@task_list, $db);
@@ -66,10 +67,14 @@ sub on_prepare
     # Список уже развёрнут PTS, в том числе вложенные наборы.
     # Читаем справку напрямую, не подготавливая и не запуская задачи.
     my $all_tasks = $_[0];
-    for my $index ($i .. $#$all_tasks) {
-      my $task = $all_tasks->[$index];
-      print format_help_output($cc.$task->id.$ce.":"), "\n" unless $inline;
-      $class->print_help_message($task, $inline);
+    if ($inline) {
+      $class->print_inline_list(@$all_tasks[$i .. $#$all_tasks]);
+    }
+    else {
+      for my $task (@$all_tasks[$i .. $#$all_tasks]) {
+        print format_help_output($cc.$task->id.$ce.":"), "\n";
+        $class->print_help_message($task, 0);
+      }
     }
   }
   elsif (defined $next_task) {
@@ -85,10 +90,40 @@ sub on_prepare
   $$pind = 0;
 }
 
+sub print_inline_list
+{
+  my ($class, @tasks) = @_;
+  my @groups;
+  for my $task (@tasks) {
+    my $plugin = $task->plugin;
+    # Для отступов читаем те же границы групп, что и при обычном запуске.
+    # Хуки подготовки не вызываем: справка показывает структуру, но не запускает задания.
+    my $parallel = $plugin eq 'Parallel';
+    my $seq = $plugin eq 'Sequential';
+    my $ends = $parallel ? !$task->get_var('', 'in_parallel', 0)
+             : $seq ? $task->get_var('', 'end', 0) : 0;
+    my $starts = $parallel ? !$ends : $seq && (!$ends || $task->get_var('', 'add_seq', 0));
+    if ($ends && grep { $_ eq $plugin } @groups) {
+      # Маркер закрытия и end_seq_seq стоят на том же уровне, что и начало группы.
+      pop @groups while $groups[-1] ne $plugin;
+      pop @groups;
+    }
+    my $indent = '  ' x @groups;
+    if ($parallel || $seq || $task->get_var('', 'inline_help_label_only', 0)) {
+      print format_help_output($indent.$cdbg.$task->id.$ce), "\n";
+    }
+    else {
+      $class->print_help_message($task, 1, $indent);
+    }
+    push @groups, $plugin if $starts;
+  }
+}
+
 sub print_help_message
 {
   my $class = shift;
-  my ($task, $inline) = @_;
+  my ($task, $inline, $indent) = @_;
+  $indent //= '';
   my $msg;
   if ($task->plugin_can('help_message')) {
     # Обычный вызов не меняется: новый параметр нужен только для короткой справки.
@@ -109,7 +144,7 @@ sub print_help_message
 
     # Форматируем заголовок и текст отдельно: старые плагины могут вернуть готовые байты.
     # Сбрасываем цвет даже тогда, когда закрывающий маркер был на отброшенной строке.
-    print format_help_output($cc.$task->id.$ce.":  ".$ccom."# ".$ce),
+    print format_help_output($indent.$cc.$task->id.$ce.":  ".$ccom."# ".$ce),
           format_help_output($summary), $ce, "\n";
     return;
   }

@@ -109,4 +109,32 @@ is($text, "short-help:  # Summary supplied by plugin\n", 'inline can show a sing
 ($status, $text, $warnings) = run_help('help', 'short-help');
 is($text, "Full explanation\nSecond paragraph\n", 'normal help keeps the complete description');
 
+# В сводке сохраняем служебные строки и показываем структуру вложенных групп.
+write_file($nested, "seq\n./multiline-help.conf\nend_seq_seq\n./legacy-help.conf\nend_seq\n");
+write_file($set, "config\nparallel\n./short-help.conf\n./nested.set\nend_parallel\nhelp\n");
+($status, $text, $warnings) = run_help('help:all,inline', './test.set');
+is($status, 0, 'compact help accepts all built-ins in a set');
+is($text,
+  "config\nparallel\n"
+  . "  ./short-help:  # Summary supplied by plugin\n"
+  . "  seq\n    ./multiline-help:  # Legacy summary\n"
+  . "  end_seq_seq\n    ./legacy-help:  # " . pack('H*', 'cff0e8e2e5f2') . "\n"
+  . "  end_seq\nend_parallel\nhelp\n",
+  'compact help keeps bare control tasks and indents nested groups in order');
+
+($status, $text, $warnings) = run_help('help:all,inline',
+  'parallel', 'short-help', 'multiline-help', 'end_parallel');
+is($text, "parallel\n  short-help:  # Summary supplied by plugin\n  multiline-help:  # Legacy summary\nend_parallel\n",
+  'explicit task list uses the same compact layout as a set file');
+
+($status, $text, $warnings) = run_help('help:all', './test.set');
+like($text, qr/^config:\n.*^parallel:\n.*^end_parallel:\n.*^help:\n/ms,
+  'full set help includes the built-ins');
+($status, $text, $warnings) = run_help('help:inline', 'seq');
+like($text, qr/^seq:  # /, 'explicit inline help for a built-in remains available');
+($status, $text, $warnings) = run_help('help', 'seq');
+like($text, qr/starts a sequential region/, 'explicit full help for a built-in remains available');
+($status, $text, $warnings) = run_help('--help');
+like($text.$warnings, qr/help:all,inline/, 'command-line help advertises the compact list');
+
 done_testing;

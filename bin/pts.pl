@@ -79,7 +79,9 @@ our $args = CmdArgs->declare(
   use_cases => {
     main => ['~OPTIONS taskset...', 'Process a set of tasks.'
              .' There is a tasks database, from which you can select tasks to execute.'
-             .' Also you can sepcify files, containing tasks names.'],
+             .' You can also specify task-set files.'
+             .' Use "pts help task" for a task, "pts help:all ./test.set" for full descriptions,'
+             .' or "pts help:all,inline ./test.set" for a compact list.'],
     list => ['~OPTIONS list', 'Print all tasks in database.'],
   },
   restrictions => [

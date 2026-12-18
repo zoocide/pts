@@ -63,6 +63,25 @@ These values are accessible inside the configuration file as normal variables.
 
 The form of an argument assignment C<task:flag> is the shortcut of the C<task:flag=1>.
 
+=head2 Task help
+
+Use C<pts --help> for command-line options and C<pts help:doc> to open this documentation.
+Use C<pts help task> to read the full description of an individual task.
+Use C<pts help:all ./test.set> to read the full descriptions of the tasks in a set, including nested sets.
+These commands show descriptions without executing the listed tasks.
+
+Use C<pts help:all,inline ./test.set> for a compact list with one C<task_spec:  # Summary> line per task.
+The list keeps built-in control tasks such as C<parallel> and C<end_parallel> on their own lines without summaries.
+Tasks inside parallel and sequential groups are indented.
+
+  parallel
+    foo:  # Prepare input
+    bar:  # Check output
+  end_parallel
+
+A task configuration can use C<inline_help_label_only = 1> to omit its summary in this list without hiding the task.
+Full set help and explicit C<pts help:inline task> still show its description.
+
 =head1 Plugin development
 
 The plugin must inherit from the L<Plugins::Base> package.
@@ -172,7 +191,9 @@ An exception raised during the task processing indicates the failed task status 
 =item help_message($class, $task)
 
 The method returns a string with the task description.
-The incorporated I<help> task calls this method and show the result to the user.
+In compact mode PTS passes C<inline => 1> so the plugin can supply a shorter description.
+If the plugin returns multiple lines, PTS displays only the first nonblank line.
+Plugins that only implement full descriptions may ignore the option.
 
 =over
 

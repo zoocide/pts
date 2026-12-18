@@ -16,6 +16,7 @@
   <li><a href="#Decription">Decription</a>
     <ul>
       <li><a href="#Implementation">Implementation</a></li>
+      <li><a href="#Task-help">Task help</a></li>
     </ul>
   </li>
   <li><a href="#Plugin-development">Plugin development</a>
@@ -80,6 +81,19 @@
 <p>It is possible to specify arguments for a task. The synax as following: <code>pts &quot;task:arg1=value1,gr::arg2=value2,array=elem1 elem2&quot;</code>. This example assigns the specified variables before the task configuration file is read. These values are accessible inside the configuration file as normal variables.</p>
 
 <p>The form of an argument assignment <code>task:flag</code> is the shortcut of the <code>task:flag=1</code>.</p>
+
+<h2 id="Task-help">Task help</h2>
+
+<p>Use <code>pts --help</code> for command-line options and <code>pts help:doc</code> to open this documentation. Use <code>pts help task</code> to read the full description of an individual task. Use <code>pts help:all ./test.set</code> to read the full descriptions of the tasks in a set, including nested sets. These commands show descriptions without executing the listed tasks.</p>
+
+<p>Use <code>pts help:all,inline ./test.set</code> for a compact list with one <code>task_spec: # Summary</code> line per task. The list keeps built-in control tasks such as <code>parallel</code> and <code>end_parallel</code> on their own lines without summaries. Tasks inside parallel and sequential groups are indented.</p>
+
+<pre><code>parallel
+  foo:  # Prepare input
+  bar:  # Check output
+end_parallel</code></pre>
+
+<p>A task configuration can use <code>inline_help_label_only = 1</code> to omit its summary in this list without hiding the task. Full set help and explicit <code>pts help:inline task</code> still show its description.</p>
 
 <h1 id="Plugin-development">Plugin development</h1>
 
@@ -194,7 +208,7 @@ $conf-&gt;get_var(&#39;help&#39;, &#39;browser&#39;);</code></pre>
 <dt id="help_message-class-task">help_message($class, $task)</dt>
 <dd>
 
-<p>The method returns a string with the task description. The incorporated <i>help</i> task calls this method and show the result to the user.</p>
+<p>The method returns a string with the task description. In compact mode PTS passes <code>inline =</code> 1&gt; so the plugin can supply a shorter description. If the plugin returns multiple lines, PTS displays only the first nonblank line. Plugins that only implement full descriptions may ignore the option.</p>
 
 <ul>
 
