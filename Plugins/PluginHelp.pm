@@ -6,6 +6,7 @@ use base qw(Plugins::Base);
 use PtsConfig;
 use File::Spec::Functions qw(catfile);
 use PtsColorScheme;
+use Encode qw(encode find_encoding);
 
 my ($ci, $cc, $ce, $ccom) = (clr_italic, clr_code, clr_end, clr_comment);
 
@@ -85,8 +86,33 @@ sub print_help_message
     $msg .= "\n${ccom}config = ".$task->filename.$ce;
     $msg .= "\n${ccom}plugin = $ci".$task->plugin."$ce$ccom [".package_filename($task->plugin_class)."]$ce";
   }
-  print $msg, "\n";
+  print format_help_output($msg), "\n";
 }
+
+# Плагины могут возвращать Unicode или уже закодированные байты.
+# Старые байтовые сообщения не меняем; кодируем только символьный текст.
+sub format_help_output
+{
+  my ($msg) = @_;
+  return $msg unless defined($msg) && utf8::is_utf8($msg);
+  # Если у STDOUT уже настроен текстовый слой, он сам закодирует Unicode.
+  return $msg if grep { /^(?:utf8|encoding\()/ } PerlIO::get_layers(*STDOUT);
+
+  # При перенаправлении нет кодовой страницы консоли: используем UTF-8.
+  my $encoding = 'UTF-8';
+  if ($^O eq 'MSWin32' && -t STDOUT) {
+    require Win32;
+    my $cp = Win32::GetConsoleOutputCP();
+    if ($cp && ($cp == 65001 || find_encoding("cp$cp"))) {
+      $encoding = "cp$cp" if $cp != 65001;
+      # Старый ANSI-модуль смещает курсор по числу байтов перекодированного текста.
+      # Когда обе стороны используют страницу консоли, пересчёта длины нет.
+      Win32::Console::ANSI::ScriptCP($cp) if Win32::Console::ANSI->can('ScriptCP');
+    }
+  }
+  return encode($encoding, $msg);
+}
+
 
 sub package_filename
 {

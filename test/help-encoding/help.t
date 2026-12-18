@@ -1,0 +1,69 @@
+use strict;
+use warnings;
+use utf8;
+use Cwd qw(abs_path);
+use Encode qw(encode_utf8);
+use File::Basename qw(dirname);
+use File::Path qw(make_path);
+use File::Spec::Functions qw(catfile catdir);
+use File::Temp qw(tempdir);
+use IPC::Open3;
+use Test::More;
+
+my $pts = abs_path(catfile(dirname(__FILE__), '..', '..', 'bin', 'pts.pl'));
+my $dir = tempdir(CLEANUP => 1);
+make_path(catdir($dir, 'Plugins'));
+write_file(catfile($dir, 'Plugins', 'HelpEncodingFixture.pm'), <<'PLUGIN');
+package Plugins::HelpEncodingFixture;
+use strict;
+use utf8;
+use base qw(Plugins::Base);
+
+sub on_prepare { die "help must not prepare tasks"; }
+
+sub help_message {
+  my ($class, $task) = @_;
+  return pack('H*', 'cff0e8e2e5f2') if $task->get_var('', 'legacy', 0);
+  return 'Привет из справки';
+}
+
+1;
+PLUGIN
+write_file(catfile($dir, 'unicode-help.conf'), "plugin = HelpEncodingFixture\n");
+write_file(catfile($dir, 'legacy-help.conf'), "plugin = HelpEncodingFixture\nlegacy = 1\n");
+
+sub write_file {
+  my ($path, $contents) = @_;
+  open my $file, '>:encoding(UTF-8)', $path or die "$path: $!";
+  print {$file} $contents;
+  close $file or die "$path: $!";
+}
+
+sub run_help {
+  my (@tasks) = @_;
+  my $error_path = catfile($dir, "stderr.txt");
+  open my $error_file, ">:raw", $error_path or die "$error_path: $!";
+  my $pid = open3(my $input, my $output, ">&" . fileno($error_file),
+    $^X, $pts, '-g', '--no-color', '-I', $dir, '-T', $dir, @tasks);
+  close $input;
+  binmode $output, ':raw';
+  local $/;
+  my $text = <$output> // '';
+  waitpid $pid, 0;
+  my $status = $? >> 8;
+  close $error_file;
+  open my $error, "<:raw", $error_path or die "$error_path: $!";
+  my $warnings = <$error> // '';
+  $text =~ s/\r\n/\n/g;
+  return ($status, $text, $warnings);
+}
+
+my ($status, $text, $warnings) = run_help('help', 'unicode-help');
+is($status, 0, 'Unicode help exits successfully');
+is($text, encode_utf8("Привет из справки\n"), 'redirected Unicode help is UTF-8');
+unlike($warnings, qr/Wide character in print/, 'Unicode help is encoded before printing');
+
+($status, $text, $warnings) = run_help('help', 'legacy-help');
+is($status, 0, 'legacy byte help exits successfully');
+is($text, pack('H*', 'cff0e8e2e5f2') . "\n", 'legacy help bytes are unchanged');
+done_testing;
