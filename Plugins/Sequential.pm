@@ -1,16 +1,29 @@
 package Plugins::Sequential;
 use strict;
+use PtsColorScheme;
 
 our $cont = 0;
 
 sub help_message
 {
-  my $class = shift;
-  my $task = shift;
-  my $name = $task->id;
-  return $task->get_var('', 'help_message', undef) //
-    "The task '$name' manages the tasks sequencies to be executed".
-    " sequentally inside a parallel region.";
+  my ($class, $task) = @_;
+  my $custom = $task->get_var('', 'help_message', undef);
+  return $custom if defined $custom;
+
+  my ($ci, $ce) = (clr_italic, clr_end);
+  my $name = $task->id->short_id;
+  if (!$task->get_var('', 'end', 0)) {
+    return "The task '$ci$name$ce' starts a sequential region inside a parallel region.\n"
+      ."Tasks in this region run in order.\n"
+      ."Use '${ci}end_seq$ce' to end the region.";
+  }
+  if ($task->get_var('', 'add_seq', 0)) {
+    return "The task '$ci$name$ce' ends the current sequential region and starts a new one.\n"
+      ."It is a shorthand for '${ci}end_seq$ce' followed by '${ci}seq$ce'.";
+  }
+  return "The task '$ci$name$ce' ends the current sequential region.\n"
+    ."The next task can run in parallel.\n"
+    ."See also '${ci}seq$ce' and '${ci}end_seq_seq$ce'.";
 }
 
 # Plugins::Sequential->on_prepare($task, $cur_ind, \@all_tasks, \@task_list, $db);

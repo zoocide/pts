@@ -1,15 +1,25 @@
 package Plugins::Parallel;
 use strict;
+use PtsColorScheme;
 
 our $in_parallel = 0;
 
 sub help_message
 {
-  my $class = shift;
-  my $task = shift;
-  my $name = $task->id;
-  return $task->get_var('', 'help_message', undef) //
-    "The task '$name' refers to tasks parallel execution engine.";
+  my ($class, $task) = @_;
+  my $custom = $task->get_var('', 'help_message', undef);
+  return $custom if defined $custom;
+
+  my ($ci, $ce) = (clr_italic, clr_end);
+  my $name = $task->id->short_id;
+  if ($task->get_var('', 'in_parallel', 0)) {
+    return "The task '$ci$name$ce' starts a parallel region.\n"
+      ."Tasks in this region can run in parallel.\n"
+      ."Use '${ci}end_parallel$ce' to close the region.";
+  }
+  return "The task '$ci$name$ce' closes the parallel region.\n"
+    ."Tasks after this one are outside the region.\n"
+    ."See also '${ci}parallel$ce'.";
 }
 
 # Plugins::Parallel->on_prepare($task, $cur_ind, \@all_tasks, \@task_list, $db);

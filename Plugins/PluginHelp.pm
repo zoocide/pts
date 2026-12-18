@@ -8,7 +8,7 @@ use File::Spec::Functions qw(catfile);
 use PtsColorScheme;
 use Encode qw(encode find_encoding);
 
-my ($ci, $cc, $ce, $ccom, $cdbg) = (clr_italic, clr_code, clr_end, clr_comment, clr_dbg);
+my ($ci, $cc, $ce, $ccom) = (clr_italic, clr_code, clr_end, clr_comment);
 
 sub help_message
 {
@@ -72,7 +72,7 @@ sub on_prepare
     }
     else {
       for my $task (@$all_tasks[$i .. $#$all_tasks]) {
-        print format_help_output($cc.$task->id.$ce.":"), "\n";
+        print format_help_output($ci.$task->id.$ce.":"), "\n";
         $class->print_help_message($task, 0);
       }
     }
@@ -110,7 +110,7 @@ sub print_inline_list
     }
     my $indent = '  ' x @groups;
     if ($parallel || $seq || $task->get_var('', 'inline_help_label_only', 0)) {
-      print format_help_output($indent.$cdbg.$task->id.$ce), "\n";
+      print format_help_output($indent.$ci.$task->id.$ce), "\n";
     }
     else {
       $class->print_help_message($task, 1, $indent);
@@ -132,7 +132,7 @@ sub print_help_message
     catch { $msg = $@ };
   }
   else {
-    $msg = "The task '$cc".($task->id)."$ce' does not have a description.";
+    $msg = "The task '$ci".($task->id)."$ce' does not have a description.";
     $msg .= "\n${ccom}config = ".$task->filename.$ce;
     $msg .= "\n${ccom}plugin = $ci".$task->plugin."$ce$ccom [".package_filename($task->plugin_class)."]$ce";
   }
@@ -144,7 +144,7 @@ sub print_help_message
 
     # Форматируем заголовок и текст отдельно: старые плагины могут вернуть готовые байты.
     # Сбрасываем цвет даже тогда, когда закрывающий маркер был на отброшенной строке.
-    print format_help_output($indent.$cc.$task->id.$ce.":  ".$ccom."# ".$ce),
+    print format_help_output($indent.$ci.$task->id.$ce.":  ".$ccom."# ".$ce),
           format_help_output($summary), $ce, "\n";
     return;
   }

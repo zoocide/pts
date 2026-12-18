@@ -47,10 +47,11 @@ sub write_file {
 
 sub run_help {
   my (@tasks) = @_;
+  my $color = @tasks && $tasks[0] eq '--color' ? shift(@tasks) : '--no-color';
   my $error_path = catfile($dir, "stderr.txt");
   open my $error_file, ">:raw", $error_path or die "$error_path: $!";
   my $pid = open3(my $input, my $output, ">&" . fileno($error_file),
-    $^X, $pts, '-g', '--no-color', '-I', $dir, '-T', $dir, @tasks);
+    $^X, $pts, '-g', $color, '-I', $dir, '-T', $dir, @tasks);
   close $input;
   binmode $output, ':raw';
   local $/;
@@ -136,5 +137,32 @@ like($text, qr/^seq:  # /, 'explicit inline help for a built-in remains availabl
 like($text, qr/starts a sequential region/, 'explicit full help for a built-in remains available');
 ($status, $text, $warnings) = run_help('--help');
 like($text.$warnings, qr/help:all,inline/, 'command-line help advertises the compact list');
+
+# Проверяем цвета внутри самого описания, а не только в заголовке help:all.
+my @markers = qw(parallel end_parallel seq end_seq end_seq_seq);
+SKIP: {
+  skip 'ANSI support is not installed', 10
+    if $^O eq 'MSWin32' && !eval { require Win32::Console::ANSI; 1 };
+  ($status, $text, $warnings) = run_help('--color', 'help:all', @markers);
+  for my $name (@markers) {
+    like($text, qr/The task '\e\[94m\Q$name\E\e\[m'/, "$name highlights its name inside help");
+  }
+  like($text, qr/Use '\e\[94mend_parallel\e\[m'/, 'referenced task names use the name color');
+  like($text, qr/^\e\[94mparallel\e\[m:$/m, 'full help headings use the name color');
+  my $plain;
+  ($status, $plain, $warnings) = run_help('help:all', @markers);
+  my $stripped = $text;
+  $stripped =~ s/\e\[[0-9;]*m//g;
+  is($plain, $stripped, '--no-color keeps the same descriptions without escape sequences');
+  ($status, $text, $warnings) = run_help('--color', 'help:all,inline',
+    'parallel', 'short-help', 'end_parallel');
+  like($text, qr/^\e\[94mparallel\e\[m\n  \e\[94mshort-help\e\[m:/m,
+    'compact help uses the name color for markers and regular tasks');
+  ($status, $text, $warnings) = run_help('--color', 'help', 'config');
+  like($text, qr/\e\[93mpts config:list\e\[m/, 'a full shell command keeps the code color');
+}
+write_file(catfile($dir, 'custom-seq.conf'), "plugin = Sequential\nhelp_message = My own description.\n");
+($status, $text, $warnings) = run_help('help', 'custom-seq');
+is($text, "My own description.\n", 'custom help is not replaced by a built-in description');
 
 done_testing;
