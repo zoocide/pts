@@ -66,4 +66,20 @@ unlike($warnings, qr/Wide character in print/, 'Unicode help is encoded before p
 ($status, $text, $warnings) = run_help('help', 'legacy-help');
 is($status, 0, 'legacy byte help exits successfully');
 is($text, pack('H*', 'cff0e8e2e5f2') . "\n", 'legacy help bytes are unchanged');
+# A task set is expanded by the real PTS CLI, including nested sets.
+my $nested = catfile($dir, 'nested.set');
+my $set = catfile($dir, 'test.set');
+write_file($nested, "./legacy-help.conf\n");
+chdir $dir or die "$dir: $!";
+write_file($set, "# comment\n./unicode-help.conf\n\n./nested.set\n");
+
+($status, $text, $warnings) = run_help('help:all', './test.set');
+is($status, 0, 'help:all exits successfully without preparing tasks');
+like($text, qr/^.*unicode-help:\n[^\n]+\n.*legacy-help:\n/m, 'task headings follow the order of the expanded set');
+like($text, qr/\Q@{[pack('H*', 'cff0e8e2e5f2')]}\E/, 'help:all prints the second task description');
+is($warnings, '', 'help:all causes no warnings');
+
+($status, $text, $warnings) = run_help('help', './test.set');
+is($status, 0, 'plain help also accepts a set');
+unlike($text, qr/\Q@{[pack('H*', 'cff0e8e2e5f2')]}\E/, 'plain help still prints only the first description');
 done_testing;

@@ -18,6 +18,7 @@ sub help_message
   my $name = $task->id->short_id;
   return "The task $ci$name$ce shows information about the first following task and interrupts execution."
     ."\nUse command ${cc}pts help a_task$ce to see the description of ${ci}a_task$ce task."
+    ."\nUse command ${cc}pts help:all ./test.set$ce to see descriptions of all tasks in the set without running them."
     ."\nUse command ${cc}pts --help$ce to see the help message about ${ci}pts$ce itself."
     ."\nUse command ${cc}pts help:doc$ce to see the HTML documentation.";
 }
@@ -59,7 +60,17 @@ sub on_prepare
 
   my $i = $$pind + 1; #< next task index;
   my $next_task = $_[0][$i];
-  if (defined $next_task) {
+  if (defined($next_task) && $self_task->get_var('', 'all', 0)) {
+    # Список уже развёрнут PTS, в том числе вложенные наборы.
+    # Читаем справку напрямую, не подготавливая и не запуская задачи.
+    my $all_tasks = $_[0];
+    for my $index ($i .. $#$all_tasks) {
+      my $task = $all_tasks->[$index];
+      print format_help_output($cc.$task->id.$ce.":"), "\n";
+      $class->print_help_message($task);
+    }
+  }
+  elsif (defined $next_task) {
     $class->print_help_message($next_task);
   }
   else {
